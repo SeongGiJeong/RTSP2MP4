@@ -1,0 +1,5 @@
+PyQt6>=6.6
+opencv-python-headless>=4.9
+sounddevice>=0.5
+numpy>=1.26
+pyinstaller>=6.0
