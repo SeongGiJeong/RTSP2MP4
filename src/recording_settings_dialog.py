@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QRadioButton,
     QSlider,
@@ -46,7 +47,7 @@ from .recording_settings import (
     save_timestamp_overlay,
     save_timestamp_position,
 )
-from .scene_gate import import_reference_image, reference_image_path
+from .scene_gate import import_reference_image, load_reference_bgr, reference_image_path
 
 _GROUP_STYLE = (
     "QGroupBox { font-weight: normal; border: 1px solid #555; border-radius: 5px; "
@@ -423,10 +424,9 @@ class RecordingSettingsDialog(QDialog):
         try:
             import_reference_image(Path(path), self._channel_id)
         except OSError as exc:
-            from PyQt6.QtWidgets import QMessageBox
-
             QMessageBox.critical(self, "기준 이미지", f"이미지를 저장하지 못했습니다.\n{exc}")
             return
+        self._scene_use_check.setChecked(True)
         self._refresh_reference_thumb()
 
     def _on_clear_reference(self) -> None:
@@ -461,6 +461,23 @@ class RecordingSettingsDialog(QDialog):
 
         save_scene_reference_enabled(dlg._scene_use_check.isChecked(), ch)
         save_scene_similarity_percent(dlg._similarity.value(), ch)
+        if dlg._scene_use_check.isChecked():
+            ref_path = reference_image_path(ch)
+            if not ref_path.is_file():
+                QMessageBox.warning(
+                    parent,
+                    "기준 이미지",
+                    "「기준 이미지 사용」이 켜져 있지만 이미지 파일이 없습니다.",
+                )
+                return False
+            if load_reference_bgr(ch) is None:
+                QMessageBox.warning(
+                    parent,
+                    "기준 이미지",
+                    "이미지 파일은 있으나 읽을 수 없습니다.\n"
+                    "다른 PNG/JPG 파일로 다시 등록해 주세요.",
+                )
+                return False
         save_timestamp_overlay(dlg._timestamp_check.isChecked(), ch)
         pos_btn = dlg._pos_group.checkedButton()
         if pos_btn is not None:

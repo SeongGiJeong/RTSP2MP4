@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from PyQt6.QtGui import QImage
 
-from .paths import project_root
+from .paths import user_data_dir, project_root
 
 REFERENCE_FILENAME = "scene_reference.png"
 COMPARE_SIZE = (320, 180)
@@ -23,23 +23,51 @@ def reference_filename(channel: str = "") -> str:
 
 
 def reference_image_path(channel: str = "") -> Path:
+    return user_data_dir() / reference_filename(channel)
+
+
+def _legacy_reference_path(channel: str = "") -> Path:
     return project_root() / reference_filename(channel)
 
 
 def import_reference_image(source: Path, channel: str = "") -> Path:
     dest = reference_image_path(channel)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, dest)
+    legacy = _legacy_reference_path(channel)
+    if legacy.is_file() and legacy != dest:
+        try:
+            legacy.unlink()
+        except OSError:
+            pass
     return dest
+
+
+def _read_image_bgr(path: Path) -> np.ndarray | None:
+    """OpenCV imread fails on non-ASCII paths on Windows — use imdecode."""
+    if not path.is_file():
+        return None
+    try:
+        data = np.fromfile(path, dtype=np.uint8)
+    except OSError:
+        return None
+    if data.size == 0:
+        return None
+    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    if img is None or img.size == 0:
+        return None
+    return img
 
 
 def load_reference_bgr(channel: str = "") -> np.ndarray | None:
     path = reference_image_path(channel)
-    if not path.is_file():
-        return None
-    img = cv2.imread(str(path))
-    if img is None or img.size == 0:
-        return None
-    return img
+    img = _read_image_bgr(path)
+    if img is not None:
+        return img
+    legacy = _legacy_reference_path(channel)
+    if legacy.is_file() and legacy != path:
+        return _read_image_bgr(legacy)
+    return None
 
 
 def qimage_to_bgr(image: QImage) -> np.ndarray:
@@ -49,7 +77,7 @@ def qimage_to_bgr(image: QImage) -> np.ndarray:
     buf = rgb.bits()
     buf.setsize(bpl * h)
     arr = np.frombuffer(buf, dtype=np.uint8).reshape((h, bpl))
-    row = arr[:, : w * 3].reshape((h, w, 3))
+    row = np.ascontiguousarray(arr[:, : w * 3]).reshape((h, w, 3))
     return cv2.cvtColor(row, cv2.COLOR_RGB2BGR)
 
 

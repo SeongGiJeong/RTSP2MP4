@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from datetime import datetime
@@ -13,6 +14,30 @@ def project_root() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
+
+
+def user_data_dir() -> Path:
+    """설치본: exe 옆이 아닌 %LOCALAPPDATA%\\RTSP2MP4 (쓰기·업데이트 안전)."""
+    if getattr(sys, "frozen", False):
+        root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        path = root / "RTSP2MP4"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    return project_root()
+
+
+def _migrate_user_file(filename: str) -> Path:
+    """신규 user_data 경로 우선, 없으면 exe 옆(레거시)에서 한 번 복사."""
+    dest = user_data_dir() / filename
+    if dest.is_file():
+        return dest
+    legacy = project_root() / filename
+    if legacy.is_file() and legacy != dest:
+        try:
+            shutil.copy2(legacy, dest)
+        except OSError:
+            return legacy
+    return dest
 
 
 def ffmpeg_executable() -> Path | None:
@@ -27,7 +52,7 @@ def ffmpeg_executable() -> Path | None:
 
 
 def _recording_dir_config_path() -> Path:
-    return project_root() / "rtsp_recording_dir.json"
+    return _migrate_user_file("rtsp_recording_dir.json")
 
 
 def _load_recording_dir_config() -> dict:

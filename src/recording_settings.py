@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .paths import project_root, recording_day_dir
+from .paths import _migrate_user_file, recording_day_dir
 from .scene_gate import reference_image_path
 
 RESOLUTION_ORIGINAL = "original"
@@ -87,7 +87,7 @@ _CHUNK_INTERVAL_BY_KEY = {p.key: p for p in CHUNK_INTERVALS}
 
 
 def _settings_path() -> Path:
-    return project_root() / "rtsp_recording_settings.json"
+    return _migrate_user_file("rtsp_recording_settings.json")
 
 
 def _load_settings_raw() -> dict:
